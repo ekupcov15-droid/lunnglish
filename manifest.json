@@ -1,0 +1,22 @@
+{
+  "name": "Lunnglish — учим английский с Луни",
+  "short_name": "Lunnglish",
+  "description": "Детская игра для изучения английского языка с котом Луни",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#e1f5fe",
+  "theme_color": "#0277bd",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "assets/icon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
