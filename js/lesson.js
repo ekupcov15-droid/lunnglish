@@ -290,7 +290,7 @@
       `
     }
   };
-
+window.EXPLAINS = EXPLAINS;
   /* ================= 1. ОТКРЫТИЕ СПИСКА УРОКОВ ================= */
   function openList(gradeId) {
     const data = window.LESSONS && window.LESSONS[gradeId];

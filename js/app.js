@@ -194,26 +194,35 @@
   const tabs = Array.from(document.querySelectorAll('.tab'));
   const stage = document.getElementById('stage');
 
-tabs.forEach(tab => {
-  tab.addEventListener('click', () => {
-    const id = tab.dataset.tab;
-    if (id === 'alphabet') {
-      tabs.forEach(t => t.classList.remove('is-active'));
-      tab.classList.add('is-active');
-      renderAlphabet();
-    } else if (id === 'storage') {
-      tabs.forEach(t => t.classList.remove('is-active'));
-      tab.classList.add('is-active');
-      renderStorage();
-    } else if (id === 'tests') {                                // ← ДОБАВЬ ЭТУ ВЕТКУ
-      tabs.forEach(t => t.classList.remove('is-active'));
-      tab.classList.add('is-active');
-      window.Tests.openGradeList();
-    } else {
-      openClassModal(id);
-    }
+  tabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+      const id = tab.dataset.tab;
+
+      if (id === 'alphabet') {
+        tabs.forEach(t => t.classList.remove('is-active'));
+        tab.classList.add('is-active');
+        renderAlphabet();
+      } else if (id === 'storage') {
+        tabs.forEach(t => t.classList.remove('is-active'));
+        tab.classList.add('is-active');
+        renderStorage();
+      } else if (id === 'tests') {
+        tabs.forEach(t => t.classList.remove('is-active'));
+        tab.classList.add('is-active');
+        window.Tests.openGradeList();
+      } else if (id === 'memos') {
+        tabs.forEach(t => t.classList.remove('is-active'));
+        tab.classList.add('is-active');
+        renderMemos();
+      } else if (id === 'feedback') {
+        tabs.forEach(t => t.classList.remove('is-active'));
+        tab.classList.add('is-active');
+        renderFeedback();
+      } else {
+        openClassModal(id);
+      }
+    });
   });
-});
 
   /* ========== ДОСТУПНОСТЬ МОДАЛОК ========== */
   function activateModal(overlay) {
@@ -598,7 +607,203 @@ tabs.forEach(tab => {
 
     renderSections();
   }
+/* ========== ПАМЯТКИ ========== */
+function collectMemosByGrade() {
+  const grades = ['grade1', 'grade2', 'grade3', 'grade4'];
+  const LESSONS = window.LESSONS || {};
+  const EXPLAINS = window.EXPLAINS || {};
+  const byGrade = {};
 
+  grades.forEach(gid => {
+    const grade = LESSONS[gid];
+    if (!grade || !grade.lessons) return;
+
+    const keys = [];
+    const seen = new Set();
+    const addKey = (k) => {
+      if (k && EXPLAINS[k] && !seen.has(k)) {
+        seen.add(k);
+        keys.push(k);
+      }
+    };
+
+    grade.lessons.forEach(lesson => {
+      if (Array.isArray(lesson.explain)) lesson.explain.forEach(addKey);
+      if (Array.isArray(lesson.scenes)) {
+        lesson.scenes.forEach(scene => { if (scene.memo) addKey(scene.memo); });
+      }
+    });
+
+    byGrade[gid] = {
+      title: grade.title,
+      emoji: grade.emoji,
+      memos: keys.map(k => ({ key: k, ...EXPLAINS[k] }))
+    };
+  });
+
+  // Памятки, которые есть в EXPLAINS, но не привязаны ни к одному классу
+  const used = new Set();
+  grades.forEach(g => (byGrade[g]?.memos || []).forEach(m => used.add(m.key)));
+  const orphaned = Object.keys(EXPLAINS).filter(k => !used.has(k));
+  if (orphaned.length) {
+    byGrade.other = {
+      title: 'Общие',
+      emoji: '📖',
+      memos: orphaned.map(k => ({ key: k, ...EXPLAINS[k] }))
+    };
+  }
+
+  return byGrade;
+}
+
+function renderMemos() {
+  const byGrade = collectMemosByGrade();
+  const grades = ['grade1', 'grade2', 'grade3', 'grade4'];
+  const hasOther = !!byGrade.other;
+
+  stage.innerHTML = `
+    <section class="memos">
+      <button class="alphabet__back" type="button">← На главную</button>
+      <div class="memos__hero">
+        <div class="memos__hero-emoji">📚</div>
+        <h2 class="memos__title">Памятки</h2>
+        <p class="memos__sub">Все правила и подсказки — разделённо по классам</p>
+      </div>
+      <div class="memos__filter" id="memosFilter"></div>
+      <div class="memos__sections" id="memosSections"></div>
+    </section>`;
+
+  stage.querySelector('.alphabet__back').addEventListener('click', goHome);
+
+  const filterBox = document.getElementById('memosFilter');
+  const chips = [
+    { id: 'all', label: 'Все' },
+    ...grades.map(g => ({ id: g, label: (byGrade[g]?.title || g).replace(' класс', '') + ' класс' })),
+    ...(hasOther ? [{ id: 'other', label: 'Общие' }] : [])
+  ];
+  filterBox.innerHTML = chips.map(c =>
+    `<button class="storage-chip ${c.id === 'all' ? 'is-active' : ''}" data-grade="${c.id}" type="button">${c.label}</button>`
+  ).join('');
+
+  const sections = document.getElementById('memosSections');
+  let currentGrade = 'all';
+
+  function renderSections() {
+    sections.innerHTML = '';
+    const showGrades = currentGrade === 'all'
+      ? [...grades, ...(hasOther ? ['other'] : [])]
+      : [currentGrade];
+
+    let total = 0;
+
+    showGrades.forEach(gid => {
+      const grade = byGrade[gid];
+      if (!grade || !grade.memos.length) return;
+      total += grade.memos.length;
+
+      const sec = document.createElement('div');
+      sec.className = 'memos__section';
+      sec.innerHTML = `
+        <div class="memos__section-head">
+          <span class="memos__section-emoji">${grade.emoji}</span>
+          <span class="memos__section-title">${grade.title}</span>
+          <span class="memos__section-count">${grade.memos.length}</span>
+        </div>
+        <div class="memos__grid"></div>`;
+      const grid = sec.querySelector('.memos__grid');
+
+      grade.memos.forEach(m => {
+        const card = document.createElement('article');
+        card.className = 'explain-card memos__card';
+        card.innerHTML = `<h3>${m.title}</h3>${m.body}`;
+        grid.appendChild(card);
+      });
+
+      sections.appendChild(sec);
+    });
+
+    if (!total) {
+      sections.innerHTML = '<div class="memos__empty">Для выбранного класса памяток пока нет.</div>';
+    }
+  }
+
+  filterBox.querySelectorAll('.storage-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      filterBox.querySelectorAll('.storage-chip').forEach(c => c.classList.remove('is-active'));
+      chip.classList.add('is-active');
+      currentGrade = chip.dataset.grade;
+      renderSections();
+    });
+  });
+
+  renderSections();
+}
+/* ========== ОТЗЫВ / ОБРАТНАЯ СВЯЗЬ ========== */
+const FEEDBACK_EMAIL = 'ekupcov15@gmail.com';
+
+function renderFeedback() {
+  const subject = encodeURIComponent('Отзыв о Lunnglish');
+  const body    = encodeURIComponent(
+    'Привет!\n\n' +
+    'Хочу оставить отзыв о Lunnglish:\n\n' +
+    '— Что понравилось: \n' +
+    '— Что можно улучшить: \n' +
+    '— Пожелания: \n\n' +
+    'Спасибо! 🐱'
+  );
+  const mailto = `mailto:${FEEDBACK_EMAIL}?subject=${subject}&body=${body}`;
+
+  stage.innerHTML = `
+    <section class="feedback">
+      <button class="alphabet__back" type="button">← На главную</button>
+      <div class="feedback__card">
+        <div class="feedback__emoji">✉️</div>
+        <h2 class="feedback__title">Отзыв и обратная связь</h2>
+        <p class="feedback__sub">
+          Нашёл баг, есть идея или просто хочешь сказать спасибо?
+          Напиши мне на почту — я читаю каждое письмо 💙
+        </p>
+
+        <div class="feedback__email-box">
+          <span class="feedback__email-label">Моя почта</span>
+          <a class="feedback__email" href="${mailto}" id="feedbackEmail">${FEEDBACK_EMAIL}</a>
+        </div>
+
+        <div class="feedback__actions">
+          <a class="btn-listen feedback__btn" href="${mailto}">📨 Написать письмо</a>
+          <button class="btn-menu feedback__btn" type="button" id="feedbackCopy">📋 Скопировать адрес</button>
+        </div>
+
+        <p class="feedback__hint">
+          Кнопка «Написать письмо» откроет твой почтовый клиент
+          (Gmail, Яндекс.Почта, Outlook и т.д.) с уже заполненной темой.
+        </p>
+      </div>
+    </section>`;
+
+  stage.querySelector('.alphabet__back').addEventListener('click', goHome);
+
+  const copyBtn = document.getElementById('feedbackCopy');
+  copyBtn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(FEEDBACK_EMAIL);
+      copyBtn.textContent = '✅ Скопировано!';
+      showToast(`📋 Адрес ${FEEDBACK_EMAIL} скопирован`);
+      setTimeout(() => { copyBtn.textContent = '📋 Скопировать адрес'; }, 1800);
+    } catch (_) {
+      // Fallback для старых браузеров / file://
+      const ta = document.createElement('textarea');
+      ta.value = FEEDBACK_EMAIL;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast('📋 Адрес скопирован'); }
+      catch (e) { window.prompt('Скопируй адрес вручную:', FEEDBACK_EMAIL); }
+      ta.remove();
+    }
+  });
+}
   /* ========== СТАРТ ========== */
   renderDashboard();
 })();
