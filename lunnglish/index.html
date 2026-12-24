@@ -88,6 +88,27 @@
   <script src="data/alphabet.js"></script>
   <script src="js/cat.js"></script>
   <script src="js/app.js"></script>
+  <script src="audio.js"></script>
+// 1) путь к треку (mp3 — универсально; положи в audio/bgm.mp3)
+BgmManager.init('audio/bgm.mp3');
+
+// 2) кнопка
+const bgmBtn = document.getElementById('bgm-toggle');
+function renderBgmBtn() {
+  const on = BgmManager.isEnabled();
+  bgmBtn.classList.toggle('is-off', !on);
+  bgmBtn.classList.toggle('is-playing', on && BgmManager.isUnlocked());
+  bgmBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  bgmBtn.querySelector('.bgm-btn__icon').textContent = on ? '🎵' : '🔇';
+}
+bgmBtn.addEventListener('click', () => BgmManager.toggle());
+BgmManager.onStateChange(renderBgmBtn);
+renderBgmBtn();
+
+// 3) (опционально) если хочешь приглушать на короткий клик-звук —
+//    в своей функции playClick() добавь в начало:
+//    BgmManager.duckFor(150);
+//    Но обычно не нужно: клик короткий, музыка его не перекроет.
   <script src="data/tests.js"></script>
   <script src="js/tests.js"></script>
   <script src="js/lesson.js"></script>
